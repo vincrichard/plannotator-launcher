@@ -12,7 +12,7 @@ Make application changes in the fork and launcher changes here, then commit and 
 
 ## Current feature baseline
 
-Application base: **v0.28.20**, patched build **0.28.20-references.41**, source commit [`fd027e7`](https://github.com/vincrichard/plannotator/commit/fd027e78aa961b5263350660e9b81233001493c7).
+Application base: **v0.28.20**, patched build **0.28.20-references.42**, source commit [`806f4dc`](https://github.com/vincrichard/plannotator/commit/806f4dc599c21774f1ebc0f2f6a34ea15cd58722).
 
 Implemented in the fork:
 
