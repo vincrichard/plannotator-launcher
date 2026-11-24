@@ -12,7 +12,7 @@ Make application changes in the fork and launcher changes here, then commit and 
 
 ## Current feature baseline
 
-Application base: **v0.28.20**, patched build **0.28.20-references.45**, source commit `58caffd`.
+Application base: **v0.28.20**, patched build **0.28.20-references.46**, source commit `31370c9`.
 
 Implemented in the fork:
 
