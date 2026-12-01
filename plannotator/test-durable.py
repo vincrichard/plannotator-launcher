@@ -32,7 +32,7 @@ class H(BaseHTTPRequestHandler):
    self.send_response(503 if failed else 201);self.end_headers()
    self.wfile.write(json.dumps({'error':'Guide unavailable'} if failed else {'job':{'id':'test-guide','status':'running'}}).encode());return
   self.send_response(200);self.end_headers();self.wfile.write(b'{}');self.wfile.flush()
-  print('invalid output' if os.environ.get('FAKE_INVALID_OUTPUT') else json.dumps({'decision':'annotated','message':'durable feedback'}),flush=True)
+  print('invalid output' if os.environ.get('FAKE_INVALID_OUTPUT') else json.dumps({'decision':os.environ.get('FAKE_DECISION','annotated'),'message':'durable feedback'}),flush=True)
   os._exit(0)
 s=HTTPServer(('127.0.0.1',0),H)
 Path(os.environ['PLANNOTATOR_READY_FILE']).write_text(json.dumps({'url':f'http://127.0.0.1:{s.server_port}'}))
@@ -254,15 +254,19 @@ s.serve_forever()
   self.assertEqual(json.loads(failed.stdout)['status'],'suspended')
   self.assertTrue((path/'checkpoint.json').exists())
   self.assertEqual(json.loads((self.root/'routes'/sid/'route.json').read_text())['status'],'suspended')
- def test_suspend_automatically_prepares_unsent_prompt_only_in_same_idle_agent(self):
+ def test_requested_suspend_pastes_nothing_and_prepare_resume_targets_only_the_same_idle_agent(self):
   state,delivery=self.fake_agent()
   current=json.loads(state.read_text());current['agent']['interactive_ready']=True;state.write_text(json.dumps(current))
   paste=self.root/'paste.json';host=self.root/'bin/herdr'
   host.write_text(host.read_text().replace("else: raise RuntimeError('Unexpected Herdr command')", "elif sys.argv[1:3]==['pane','send-text']: Path("+repr(str(paste))+").write_text(json.dumps(sys.argv[1:]))\nelse: raise RuntimeError('Unexpected Herdr command')"))
   record=json.loads(self.runcli('--detach').stdout);sid=record['id']
   self.runcli('--suspend',sid)
-  self.until(lambda:json.loads(self.runcli('--status',sid).stdout)['status']=='suspended')
-  self.until(paste.exists);self.assertFalse(delivery.exists())
+  self.until(lambda:'ended_at' in json.loads((self.root/'records'/sid/'session.json').read_text()))
+  self.assertEqual(json.loads(self.runcli('--status',sid).stdout)['status'],'suspended')
+  # Close and save is the reviewer closing the review: nothing reaches the agent.
+  self.assertFalse(paste.exists());self.assertFalse(delivery.exists())
+  # Asking for the prompt explicitly still pastes it, unsent, into the same idle agent.
+  result=self.runcli('--prepare-resume',sid);self.assertTrue(json.loads(result.stdout)['prepared'],result.stdout)
   args=json.loads(paste.read_text())
   self.assertEqual(args[:3],['pane','send-text','w1:p1']);self.assertNotIn('\n',args[3]);self.assertNotIn('\r',args[3]);self.assertIn('--resume '+sid,args[3])
   paste.unlink()
@@ -346,6 +350,15 @@ else: raise RuntimeError('Unexpected Herdr command')
     args=json.loads(delivery.read_text());self.assertEqual(args[:3],['agent','prompt','w1:p1'])
     self.assertIn('Feedback is ready',args[3]);self.assertIn('--result '+record['id'],args[3])
     self.assertNotIn('?access=',args[3])
+ def test_closed_review_prompts_nobody_but_keeps_its_result(self):
+  state,delivery=self.fake_agent();delivery.unlink(missing_ok=True)
+  self.env['FAKE_DECISION']='dismissed'
+  record=json.loads(self.runcli('--detach').stdout)
+  urllib.request.urlopen(urllib.request.Request(record['direct_url'],data=b'{}'))
+  event=self.root/'records'/record['id']/'notification.json'
+  self.until(lambda:event.exists() and json.loads(event.read_text()).get('delivery'))
+  self.assertFalse(delivery.exists());self.assertEqual(json.loads(event.read_text())['delivery'],'durable-only')
+  self.assertEqual(json.loads((self.root/'records'/record['id']/'feedback.json').read_text())['decision'],'dismissed')
  def test_changed_session_or_pane_or_suspended_agent_never_receives_feedback(self):
   for change in ['session','terminal','shell','blocked']:
    with self.subTest(change=change):

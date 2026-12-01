@@ -41,7 +41,7 @@ The home page's **Close and save** first attempts this resumable save. If the ap
 
 The UI shows **Resume review** only for successfully suspended reviews. Saved files alone are not a resumable checkpoint. Text not yet saved by a browser and unfinished model answers are not guaranteed to survive cancellation. No close action submits feedback or approves code.
 
-After suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity.
+After an automatic idle suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. Closing a review sends the agent nothing: Close, Close and save, and `--suspend` neither prompt nor paste, and the result or resume prompt stays retrievable with `--result` / `--prepare-resume`. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity.
 
 ## Storage and access
 

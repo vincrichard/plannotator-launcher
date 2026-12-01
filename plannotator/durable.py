@@ -179,11 +179,19 @@ def agent_target(env=None, notifications=True, ready_only=False):
         return None
 
 
+def saved_decision(path):
+    try:
+        return json.loads((path / 'feedback.json').read_text()).get('decision')
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def notify(path, record, command, target=None):
     event = {'id': record['id'], 'status': record['status'], 'title': record['title'], 'result_file': str(path / 'feedback.json'), 'created_at': time.time()}
     # Save feedback availability even when the originating agent cannot be reached.
     atomic(path / 'notification.json', event)
-    if command is None and record['status'] == 'completed' and target and agent_target() == target:
+    # Closing a review sends the agent nothing; the dismissal stays retrievable with --result.
+    if command is None and record['status'] == 'completed' and target and saved_decision(path) != 'dismissed' and agent_target() == target:
         message = f"Feedback is ready for review {record['id']}. Retrieve it with plannotator-mobile --result {record['id']} and read the submitted decision, message, and follow_up instructions before acting."
         command = ['herdr', 'agent', 'prompt', target['pane_id'], message]
     if command:
@@ -229,6 +237,7 @@ def supervise(path):
     original = data_directory()
     child = None
     suspended = False
+    suspend_requested = False
     try:
         record.update(supervisor_pid=os.getpid(), supervisor_start=identity(os.getpid()))
         atomic(path / 'session.json', record)
@@ -310,6 +319,7 @@ def supervise(path):
                         try:
                             lifecycle.checkpoint(path, record, launch['host_token'], automatic=not requested)
                             suspended = True
+                            suspend_requested = requested
                             stop(child)
                             break
                         except Exception as error:
@@ -349,7 +359,8 @@ def supervise(path):
             (route / 'route.json').unlink(missing_ok=True)
         record['ended_at'] = time.time()
         atomic(path / 'session.json', record)
-        if suspended and os.environ.get('PLANNOTATOR_REVIEW_NOTIFY') != '0':
+        # Close and save (or --suspend) is the reviewer closing: only an idle auto-suspension pastes the resume prompt.
+        if suspended and not suspend_requested and os.environ.get('PLANNOTATOR_REVIEW_NOTIFY') != '0':
             # Record the attempt before pasting: a crashed notifier must not paste twice.
             atomic(path / 'resume-prompt.json', {'attempted': True})
             try: prepared = lifecycle.prepare_prompt(path)
