@@ -1,5 +1,6 @@
 """Own review processes independently of CLI callers; retain feedback and completion events."""
 import json
+import agents
 import os
 from pathlib import Path
 import re
@@ -121,13 +122,9 @@ def feedback_follow_up(path, record):
         env = launch.get('parent_env') or {}
     except (OSError, ValueError):
         env = {}
-    session = env.get('PLANNOTATOR_DISCUSSION_SESSION_ID')
-    if session is None:
-        tag = env.get('PLANNOTATOR_SESSION_TAG', '')
-        session = tag.removeprefix('claude-code:') if tag.startswith('claude-code:') else env.get('CLAUDE_CODE_SESSION_ID') or env.get('CODEX_THREAD_ID')
-    unsupported = env.get('PLANNOTATOR_DISCUSSION_PROVIDER') == 'opencode' or (env.get('OPENCODE_SESSION_ID') and not env.get('PLANNOTATOR_DISCUSSION_PROVIDER'))
+    session = agents.capture_session(env)
     cwd = record.get('cwd')
-    if unsupported or not isinstance(session, str) or not re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', session) or not isinstance(cwd, str) or not Path(cwd).is_absolute():
+    if not session or not isinstance(cwd, str) or not Path(cwd).is_absolute():
         return {'instructions': 'Last-turn capture is unavailable: this review has no supported recorded session/checkout identity. '
                 'Apply only authorized feedback and explain that limitation; do not invent an identity or promise Last turn changes.'}
     commands = {}
@@ -143,24 +140,17 @@ def agent_target(env=None, notifications=True, ready_only=False):
     pane = env.get('HERDR_PANE_ID')
     if env.get('HERDR_ENV') != '1' or not pane or (notifications and env.get('PLANNOTATOR_REVIEW_NOTIFY') == '0'):
         return None
-    provider = env.get('PLANNOTATOR_DISCUSSION_PROVIDER')
-    session = env.get('PLANNOTATOR_DISCUSSION_SESSION_ID')
-    if provider is None and session is None:
-        tag = env.get('PLANNOTATOR_SESSION_TAG', '')
-        claude = tag.removeprefix('claude-code:') if tag.startswith('claude-code:') else env.get('CLAUDE_CODE_SESSION_ID')
-        for kind, value in [('opencode', env.get('OPENCODE_SESSION_ID')), ('claude', claude), ('codex', env.get('CODEX_THREAD_ID'))]:
-            if value:
-                provider, session = kind, value
-                break
-    if provider not in ('codex', 'claude', 'opencode') or not session:
+    provider, session = agents.launching_session(env)
+    if provider not in agents.AGENTS or not session:
         return None
+    herdr = agents.AGENTS[provider]['herdr']
     try:
         def query(*args):
             response = subprocess.run(['herdr', *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, check=True)
             return json.loads(response.stdout)['result']
         agent = query('agent', 'get', pane)['agent']
         live = agent.get('agent_session') or {}
-        if agent['agent'] != provider or live.get('kind') != 'id' or live.get('value') != session:
+        if agent['agent'] != herdr or live.get('kind') != 'id' or live.get('value') != session:
             return None
         if agent.get('agent_status') not in ('idle', 'working', 'done'):
             return None
@@ -168,7 +158,7 @@ def agent_target(env=None, notifications=True, ready_only=False):
             return None
         process = query('pane', 'process-info', '--pane', agent['pane_id'])['process_info']
         # A suspended agent may retain its identity while a shell owns the pane.
-        if not any(p.get('name') == provider or Path((p.get('argv') or [''])[0]).name == provider for p in process['foreground_processes']):
+        if not any(p.get('name') == herdr or Path((p.get('argv') or [''])[0]).name == herdr for p in process['foreground_processes']):
             return None
         pid = process['foreground_process_group_id']
         started = identity(pid)

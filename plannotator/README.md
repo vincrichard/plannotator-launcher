@@ -1,6 +1,6 @@
 # Review launcher and lifecycle
 
-This directory contains the proxy and durable launcher for the [Plannotator fork](https://github.com/vincrichard/plannotator/tree/commentable-references). The current binary pin is **0.28.20-references.48**. Installation, component ownership and baseline features are documented in the [repository README](../README.md).
+This directory contains the proxy and durable launcher for the [Plannotator fork](https://github.com/vincrichard/plannotator/tree/commentable-references). The current binary pin is **0.28.20-references.49**. Installation, component ownership and baseline features are documented in the [repository README](../README.md).
 
 ## Commands
 
@@ -41,7 +41,7 @@ The home page's **Close and save** first attempts this resumable save. If the ap
 
 The UI shows **Resume review** only for successfully suspended reviews. Saved files alone are not a resumable checkpoint. Text not yet saved by a browser and unfinished model answers are not guaranteed to survive cancellation. No close action submits feedback or approves code.
 
-After an automatic idle suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. Closing a review sends the agent nothing: Close, Close and save, and `--suspend` neither prompt nor paste, and the result or resume prompt stays retrievable with `--result` / `--prepare-resume`. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity.
+After an automatic idle suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. Closing a review sends the agent nothing: Close, Close and save, and `--suspend` neither prompt nor paste, and the result or resume prompt stays retrievable with `--result` / `--prepare-resume`. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity. Codex, Claude Code, OpenCode and Antigravity (`agy`) panes are supported; `agents.py` lists how each CLI and Herdr name a session, and a new CLI needs only an entry there plus the matching one in Plannotator's `packages/core/agent-session.ts`.
 
 ## Storage and access
 

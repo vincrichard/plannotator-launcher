@@ -1,7 +1,7 @@
 import sys,json,os,signal,socket,subprocess,tempfile,time,unittest,urllib.request
 from pathlib import Path
 from unittest.mock import patch
-import durable
+import agents,durable
 ROOT=Path(__file__).resolve().parent
 
 class DurableReviewTest(unittest.TestCase):
@@ -13,7 +13,7 @@ class DurableReviewTest(unittest.TestCase):
 import os,sys,json
 from pathlib import Path
 from http.server import HTTPServer,BaseHTTPRequestHandler
-if '--version' in sys.argv: print('plannotator 0.28.20-references.48');sys.exit()
+if '--version' in sys.argv: print('plannotator 0.28.20-references.49');sys.exit()
 class H(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_GET(self):
@@ -116,12 +116,13 @@ s.serve_forever()
    self.assertEqual(json.loads(self.runcli('--result',sid).stdout),json.loads((path/'feedback.json').read_text()))
  def test_feedback_capture_requires_supported_recorded_identity(self):
   session='11111111-1111-4111-8111-111111111111'
-  for env,supported in [({},False),({'OPENCODE_SESSION_ID':'ses_fixture'},False),({'PLANNOTATOR_DISCUSSION_PROVIDER':'opencode','PLANNOTATOR_DISCUSSION_SESSION_ID':session},False),({'CODEX_THREAD_ID':session},True),({'PLANNOTATOR_SESSION_TAG':'claude-code:'+session},True),({'PLANNOTATOR_DISCUSSION_PROVIDER':'claude','PLANNOTATOR_DISCUSSION_SESSION_ID':session},True),({'CLAUDE_CODE_SESSION_ID':'invalid'},False)]:
+  for env,supported in [({},False),({'OPENCODE_SESSION_ID':'ses_fixture'},False),({'PLANNOTATOR_DISCUSSION_PROVIDER':'opencode','PLANNOTATOR_DISCUSSION_SESSION_ID':session},False),({'CODEX_THREAD_ID':session},True),({'PLANNOTATOR_SESSION_TAG':'claude-code:'+session},True),({'PLANNOTATOR_DISCUSSION_PROVIDER':'claude','PLANNOTATOR_DISCUSSION_SESSION_ID':session},True),({'CLAUDE_CODE_SESSION_ID':'invalid'},False),({'ANTIGRAVITY_CONVERSATION_ID':session,'CLAUDE_CODE_SESSION_ID':'22222222-2222-4222-8222-222222222222'},True)]:
    with self.subTest(env=env):
     sid,path,cwd=self.saved_feedback(env=env)
     follow=json.loads(self.runcli('--result',sid).stdout)['follow_up']
     self.assertEqual('capture_before' in follow,supported)
     if not supported:self.assertIn('unavailable',follow['instructions'])
+    else:self.assertIn(session,follow['capture_before'])
  def test_antigravity_parent_is_recorded_for_resume(self):
   session='11111111-1111-4111-8111-111111111111'
   self.env['ANTIGRAVITY_CONVERSATION_ID']=session
@@ -322,7 +323,8 @@ s.serve_forever()
  def fake_agent(self, provider='codex'):
   state=self.root/'agent-state.json'; delivery=self.root/'agent-delivery.json'
   session='ses_fixture' if provider=='opencode' else '11111111-1111-4111-8111-111111111111'
-  state.write_text(json.dumps({'agent':{'agent':provider,'pane_id':'w1:p1','terminal_id':'fixture-terminal','agent_status':'idle','agent_session':{'kind':'id','value':session}},'process_info':{'foreground_process_group_id':os.getpid(),'foreground_processes':[{'name':provider,'argv':[provider]}]}}))
+  herdr=agents.AGENTS[provider]['herdr']
+  state.write_text(json.dumps({'agent':{'agent':herdr,'pane_id':'w1:p1','terminal_id':'fixture-terminal','agent_status':'idle','agent_session':{'kind':'id','value':session}},'process_info':{'foreground_process_group_id':os.getpid(),'foreground_processes':[{'name':herdr,'argv':[herdr]}]}}))
   host=self.root/'bin/herdr'
   host.write_text('''#!/usr/bin/env python3
 import json,sys
@@ -340,11 +342,13 @@ else: raise RuntimeError('Unexpected Herdr command')
   self.env.update(HERDR_ENV='1',HERDR_PANE_ID='w1:p1',PLANNOTATOR_REVIEW_NOTIFY='1',PLANNOTATOR_DISCUSSION_PROVIDER=provider,PLANNOTATOR_DISCUSSION_SESSION_ID=session)
   return state,delivery
  def test_completed_feedback_prompts_only_the_verified_launching_agent(self):
-  for provider in ['codex','claude','opencode']:
+  for provider in agents.AGENTS:
    with self.subTest(provider=provider):
     state,delivery=self.fake_agent(provider);delivery.unlink(missing_ok=True)
-    for key in ['PLANNOTATOR_DISCUSSION_PROVIDER','PLANNOTATOR_DISCUSSION_SESSION_ID','CODEX_THREAD_ID','OPENCODE_SESSION_ID','CLAUDE_CODE_SESSION_ID','PLANNOTATOR_SESSION_TAG']:self.env.pop(key,None)
-    key={'codex':'CODEX_THREAD_ID','claude':'CLAUDE_CODE_SESSION_ID','opencode':'OPENCODE_SESSION_ID'}[provider]
+    for key in agents.SESSION_ENV:self.env.pop(key,None)
+    # Antigravity runs inside an outer Claude here; the innermost agent must still get the message.
+    if provider=='antigravity':self.env['CLAUDE_CODE_SESSION_ID']='22222222-2222-4222-8222-222222222222'
+    key=agents.AGENTS[provider]['env']
     self.env[key]=json.loads(state.read_text())['agent']['agent_session']['value']
     record=json.loads(self.runcli('--detach').stdout)
     launch=json.loads((self.root/'records'/record['id']/'launch.json').read_text())
@@ -425,7 +429,7 @@ else: raise RuntimeError('Unexpected Herdr command')
   self.assertEqual(self.runcli('--result',record['id']).returncode,1)
   self.assertIn('invalid output',(self.root/'records'/record['id']/'stdout.log').read_text())
   fake=self.root/'bin/plannotator'
-  fake.write_text("#!/usr/bin/env python3\nimport sys\nprint('plannotator 0.28.20-references.48' if '--version' in sys.argv else 'startup failed')\nsys.exit(0 if '--version' in sys.argv else 1)\n")
+  fake.write_text("#!/usr/bin/env python3\nimport sys\nprint('plannotator 0.28.20-references.49' if '--version' in sys.argv else 'startup failed')\nsys.exit(0 if '--version' in sys.argv else 1)\n")
   launched=self.runcli('--detach');self.assertEqual(launched.returncode,1)
   self.assertEqual(json.loads(launched.stdout)['status'],'failed')
  def test_detach_explicit_cancel_and_failed_exit_are_not_approval(self):

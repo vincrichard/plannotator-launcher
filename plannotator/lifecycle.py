@@ -1,4 +1,5 @@
 """Suspend owned reviews only after the application saves a resumable checkpoint."""
+import agents
 import fcntl
 import json
 import os
@@ -10,10 +11,7 @@ import urllib.error
 from urllib.parse import urlsplit
 
 IDLE_SECONDS = 3 * 24 * 60 * 60
-PARENT_ENV = ('CODEX_THREAD_ID', 'CLAUDE_CODE_SESSION_ID', 'OPENCODE_SESSION_ID', 'ANTIGRAVITY_CONVERSATION_ID',
-              'PLANNOTATOR_SESSION_TAG', 'PLANNOTATOR_DISCUSSION_PROVIDER',
-              'PLANNOTATOR_DISCUSSION_SESSION_ID', 'HERDR_ENV', 'HERDR_PANE_ID',
-              'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH')
+PARENT_ENV = agents.SESSION_ENV + ('HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH')
 
 
 def last_activity(path, record):
