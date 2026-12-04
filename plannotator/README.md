@@ -1,6 +1,6 @@
 # Review launcher and lifecycle
 
-This directory contains the proxy and durable launcher for the [Plannotator fork](https://github.com/vincrichard/plannotator/tree/commentable-references). The current binary pin is **0.28.20-references.47**. Installation, component ownership and baseline features are documented in the [repository README](../README.md).
+This directory contains the proxy and durable launcher for the [Plannotator fork](https://github.com/vincrichard/plannotator/tree/commentable-references). The current binary pin is **0.28.20-references.48**. Installation, component ownership and baseline features are documented in the [repository README](../README.md).
 
 ## Commands
 
@@ -29,7 +29,7 @@ plannotator-mobile --cancel ID
 
 Annotated feedback returned by `--result`, `--wait`, or an attached launch includes `follow_up` instructions. For recorded Claude/Codex sessions, `capture_before` and `capture_after` are shell commands targeting the original review checkout and a stable feedback-round ID. The agent runs them around requested edits (or synchronization into a separate review checkout), then verifies **Last turn changes** before sharing the next review. This workflow does not require turn hooks. Re-reading feedback never runs capture or changes the saved reviewer message. Approvals/dismissals add no follow-up prompt; question-only annotations instruct the agent to skip capture. Unsupported or missing identities receive an explicit limitation instead of guessed commands. Existing reviews receive the instructions on their next result retrieval; raw `feedback.json` remains unchanged.
 
-Guide generation is opt-in via `--generate-guide`, only when explicitly requested. Inline questions run in a read-only fork of the explicitly identified launching Codex, Claude Code or OpenCode session. Never infer a parent by selecting the latest agent conversation. Herdr integration is optional; `PLANNOTATOR_REVIEW_NOTIFY=0` disables automatic delivery.
+Guide generation is opt-in via `--generate-guide`, only when explicitly requested. Inline questions run in a read-only fork of the explicitly identified launching Codex, Claude Code, OpenCode or Antigravity session. Never infer a parent by selecting the latest agent conversation. Herdr integration is optional; `PLANNOTATOR_REVIEW_NOTIFY=0` disables automatic delivery.
 
 ## Resumable review lifecycle
 
