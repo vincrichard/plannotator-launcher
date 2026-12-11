@@ -39,7 +39,7 @@ Path(os.environ['PLANNOTATOR_READY_FILE']).write_text(json.dumps({'url':f'http:/
 s.serve_forever()
 ''');fake.chmod(0o755)
   self.env={**os.environ,'PYTHONPATH':str(ROOT),'PATH':str(self.root/'bin')+':'+os.environ['PATH'],'PLANNOTATOR_REVIEW_STATE_DIR':str(self.root/'records'),'PLANNOTATOR_REVIEW_NOTIFY':'0','PLANNOTATOR_DATA_DIR':str(self.root/'config')}
-  self.env.pop('HERDR_ENV',None)
+  for key in ('HERDR_ENV','HC_TERMINAL_ID','HC_TERMINAL_SOCKET','HC_SCOPE'):self.env.pop(key,None)
   self.code="import runpy,sys;from pathlib import Path;m=runpy.run_path(sys.argv[1]);g=m['main'].__globals__;g['STATE']=Path(sys.argv[2]);g['PORT']=int(sys.argv[3]);sys.argv=[sys.argv[1],*sys.argv[4:]];sys.exit(m['main']())"
   # Exercise the launcher without initializing the shared sites data directory.
   (self.root/'routes').mkdir(mode=0o700)
@@ -360,6 +360,45 @@ else: raise RuntimeError('Unexpected Herdr command')
     args=json.loads(delivery.read_text());self.assertEqual(args[:3],['agent','prompt','w1:p1'])
     self.assertIn('Feedback is ready',args[3]);self.assertIn('--result '+record['id'],args[3])
     self.assertNotIn('?access=',args[3])
+ def test_herdr_ui_terminal_receives_feedback_only_while_the_same_agent_runs(self):
+  # The launch must come from inside the agent, so a script named claude runs the launcher.
+  agent=self.root/'bin/claude';agent.write_text('#!/bin/sh\n"$@" > "$OUT"\nexec sleep 60\n');agent.chmod(0o755)
+  state=self.root/'terminal.json';delivery=self.root/'core-delivery.json'
+  host=self.root/'bin/herdr-core';host.write_text('''#!/usr/bin/env python3
+import json,sys
+from pathlib import Path
+if sys.argv[1]=='get': print(Path('''+repr(str(state))+''').read_text())
+elif sys.argv[1]=='send': Path('''+repr(str(delivery))+''').write_text(json.dumps(sys.argv[1:]))
+else: raise RuntimeError('Unexpected herdr-core command')
+''');host.chmod(0o755)
+  for key in agents.SESSION_ENV:self.env.pop(key,None)
+  self.env.update(HC_TERMINAL_ID='t7',PLANNOTATOR_REVIEW_NOTIFY='1',CLAUDE_CODE_SESSION_ID='11111111-1111-4111-8111-111111111111')
+  for change in [None,'blocked','shell','replaced-terminal','nested']:
+   with self.subTest(change=change):
+    delivery.unlink(missing_ok=True);out=self.root/'receipt.json';out.unlink(missing_ok=True)
+    # exec -a keeps the interpreter from hiding the agent name in argv[0].
+    process=subprocess.Popen(['bash','-c','exec -a claude sh "$@"','_',str(agent),*self.cli('--detach')],env={**self.env,'OUT':str(out)},stderr=subprocess.DEVNULL)
+    self.children.append(process)
+    pid=os.getpid() if change=='nested' else process.pid
+    terminal={'address':'t7','state':'live','created_ms':1,'foreground':{'pid':pid,'name':'claude','argv':['/opt/claude']},'status':{'app':'claude-code','state':'working'}}
+    state.write_text(json.dumps(terminal))
+    self.until(lambda:out.exists() and out.read_text().strip())
+    record=json.loads(out.read_text());path=self.root/'records'/record['id']
+    target=json.loads((path/'launch.json').read_text())['agent_target']
+    if change=='nested':self.assertIsNone(target)
+    else:self.assertEqual((target['host'],target['pane_id'],target['pid']),('herdr-core','t7',process.pid))
+    if change=='blocked':terminal['status']['state']='blocked'
+    elif change=='shell':terminal['foreground']['argv']=['/bin/bash']
+    elif change=='replaced-terminal':terminal['created_ms']=2
+    state.write_text(json.dumps(terminal))
+    urllib.request.urlopen(urllib.request.Request(record['direct_url'],data=b'{}'))
+    event=path/'notification.json'
+    self.until(lambda:event.exists() and json.loads(event.read_text()).get('delivery'))
+    self.assertEqual(json.loads(event.read_text())['delivery'],'durable-only' if change else 'sent')
+    if change:self.assertFalse(delivery.exists())
+    else:
+     args=json.loads(delivery.read_text());self.assertEqual(args[:2],['send','t7'])
+     self.assertIn('plannotator-launcher --result '+record['id'],args[2])
  def test_closed_review_prompts_nobody_but_keeps_its_result(self):
   state,delivery=self.fake_agent();delivery.unlink(missing_ok=True)
   self.env['FAKE_DECISION']='dismissed'

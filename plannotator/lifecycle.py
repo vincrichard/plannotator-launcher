@@ -11,7 +11,7 @@ import urllib.error
 from urllib.parse import urlsplit
 
 IDLE_SECONDS = 3 * 24 * 60 * 60
-PARENT_ENV = agents.SESSION_ENV + ('HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH')
+PARENT_ENV = agents.SESSION_ENV + ('HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_TAB_ID', 'HERDR_WORKSPACE_ID', 'HERDR_SOCKET_PATH', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE')
 
 
 def last_activity(path, record):
@@ -143,7 +143,7 @@ def resume(path):
 
 
 def resume_prompt(sid):
-    return (f'Resume saved Plannotator review {sid} with plannotator-mobile --resume {sid}. '
+    return (f'Resume saved Plannotator review {sid} with plannotator-launcher --resume {sid}. '
             'Preserve its saved diff, comments and discussions, and share the returned review links. '
             'Do not create a replacement review or refresh its diff unless I request it.')
 
@@ -160,6 +160,8 @@ def prepare_prompt(path):
     result = {'prompt': prompt, 'prepared': False}
     if not target:
         return {**result, 'reason': 'No verified launching agent was recorded; copy this prompt to your agent'}
+    if target.get('host') == 'herdr-core':
+        return {**result, 'reason': 'Herdr UI can only send a message, not leave it unsent; copy this prompt to your agent'}
     env = {k: v for k, v in os.environ.items() if k not in PARENT_ENV}
     env.update(launch.get('parent_env', {}))
     try:

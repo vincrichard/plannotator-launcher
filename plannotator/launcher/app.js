@@ -95,7 +95,7 @@ async function update() {
           const text = document.createElement('textarea');
           text.readOnly = true;
           text.setAttribute('aria-label', 'Resume prompt to copy');
-          text.value = `Resume saved Plannotator review ${review.id} with plannotator-mobile --resume ${review.id}. Preserve its saved diff, comments and discussions, and share the returned review links. Do not create a replacement review or refresh its diff unless I request it.`;
+          text.value = `Resume saved Plannotator review ${review.id} with plannotator-launcher --resume ${review.id}. Preserve its saved diff, comments and discussions, and share the returned review links. Do not create a replacement review or refresh its diff unless I request it.`;
           text.addEventListener('click', () => text.select());
           prompt.append(summary, text);
           if (review.owner) {

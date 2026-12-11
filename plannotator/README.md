@@ -7,22 +7,22 @@ This directory contains the proxy and durable launcher for the [Plannotator fork
 Run a new review from its Git checkout:
 
 ```sh
-plannotator-mobile --detach --title "My review" --git --diff-type uncommitted --no-git-remote-check
+plannotator-launcher --detach --title "My review" --git --diff-type uncommitted --no-git-remote-check
 ```
 
 The JSON response is a launch receipt, not feedback. It contains the review ID and private direct/proxy links. Use the same ID to retrieve status or feedback:
 
 ```sh
-plannotator-mobile --status ID
-plannotator-mobile --result ID
-plannotator-mobile --wait ID
-plannotator-mobile --list
-plannotator-mobile --notifications
-plannotator-mobile --ack ID
-plannotator-mobile --suspend ID
-plannotator-mobile --resume ID
-plannotator-mobile --prepare-resume ID
-plannotator-mobile --cancel ID
+plannotator-launcher --status ID
+plannotator-launcher --result ID
+plannotator-launcher --wait ID
+plannotator-launcher --list
+plannotator-launcher --notifications
+plannotator-launcher --ack ID
+plannotator-launcher --suspend ID
+plannotator-launcher --resume ID
+plannotator-launcher --prepare-resume ID
+plannotator-launcher --cancel ID
 ```
 
 `--result` exits 0 only for submitted feedback, 2 while pending or suspended, and 1 for failed/cancelled/interrupted or unknown reviews. Cancelling a waiter leaves its review running. `--cancel` explicitly stops the review without submitting feedback and retains existing saved files. `--ack` marks a completion notification read; it does not delete feedback.
@@ -41,7 +41,7 @@ The home page's **Close and save** first attempts this resumable save. If the ap
 
 The UI shows **Resume review** only for successfully suspended reviews. Saved files alone are not a resumable checkpoint. Text not yet saved by a browser and unfinished model answers are not guaranteed to survive cancellation. No close action submits feedback or approves code.
 
-After an automatic idle suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. Closing a review sends the agent nothing: Close, Close and save, and `--suspend` neither prompt nor paste, and the result or resume prompt stays retrievable with `--result` / `--prepare-resume`. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity. Codex, Claude Code, OpenCode and Antigravity (`agy`) panes are supported; `agents.py` lists how each CLI and Herdr name a session, and a new CLI needs only an entry there plus the matching one in Plannotator's `packages/core/agent-session.ts`.
+After an automatic idle suspension, the supervisor can append an unsent resume prompt to the original verified idle Herdr agent pane. In a Herdr UI (`herdr-core`) terminal it cannot leave text unsent, so the prompt stays copyable instead. Feedback-ready messages work on both servers: the launcher uses `HC_TERMINAL_ID` first, then `HERDR_PANE_ID`. Closing a review sends the agent nothing: Close, Close and save, and `--suspend` neither prompt nor paste, and the result or resume prompt stays retrievable with `--result` / `--prepare-resume`. It never presses Enter or clears existing input. Unknown, replaced or busy agents receive nothing; the saved record retains the prompt. Feedback notification delivery likewise verifies the original agent identity. Codex, Claude Code, OpenCode and Antigravity (`agy`) panes are supported; `agents.py` lists how each CLI and Herdr name a session, and a new CLI needs only an entry there plus the matching one in Plannotator's `packages/core/agent-session.ts`.
 
 ## Storage and access
 

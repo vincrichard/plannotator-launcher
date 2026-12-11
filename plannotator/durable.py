@@ -62,7 +62,7 @@ def launch(args, title, route_state, port, notify_command=None, generate_guide=F
     sid = secrets.token_hex(16)
     path = store() / sid; private_dir(path)
     atomic(path / 'session.json', {'id': sid, 'title': title, 'cwd': os.getcwd(), 'status': 'starting', 'created_at': time.time()})
-    atomic(path / 'launch.json', {'args': args, 'route_state': str(route_state), 'port': port, 'notify_command': notify_command, 'generate_guide': generate_guide, 'agent_target': agent_target(notifications=False),
+    atomic(path / 'launch.json', {'args': args, 'route_state': str(route_state), 'port': port, 'notify_command': notify_command, 'generate_guide': generate_guide, 'agent_target': agent_target(notifications=False, launching=True),
         'parent_env': {k: os.environ[k] for k in (*lifecycle.PARENT_ENV, 'PLANNOTATOR_REVIEW_NOTIFY') if k in os.environ},
         'lifecycle': True, 'host_token': secrets.token_hex(32), 'route_token': secrets.token_hex(32)})
     return start_supervisor(path)
@@ -134,14 +134,56 @@ def feedback_follow_up(path, record):
     return {'instructions': instructions, **commands}
 
 
-def agent_target(env=None, notifications=True, ready_only=False):
+def program(argv):
+    return Path((argv or [''])[0]).name
+
+
+def nearest_agent(name):
+    """The closest parent process running this agent CLI, so a nested agent never stands in for the terminal's own."""
+    pid = os.getppid()
+    while pid > 1:
+        try:
+            if program(Path(f'/proc/{pid}/cmdline').read_bytes().decode(errors='replace').split('\0')) == name:
+                return pid
+            pid = int(Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return None
+    return None
+
+
+def core_target(env, provider, session, launching):
+    """The launching agent in a Herdr UI (herdr-core) terminal.
+
+    That server reports no session id, so the running process stands for the session.
+    shortcut: /clear in the same process keeps the target; compare sessions once herdr-core reports them.
+    """
+    name = agents.AGENTS[provider]['herdr']
+    try:
+        response = subprocess.run(['herdr-core', 'get', env['HC_TERMINAL_ID'], '--json'], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, check=True)
+        terminal = json.loads(response.stdout)
+        front = terminal['foreground']
+        if terminal['state'] != 'live' or terminal['status']['state'] not in ('idle', 'working', 'done') or program(front['argv']) != name:
+            return None
+        started = identity(front['pid'])
+        if not started or (launching and nearest_agent(name) != front['pid']):
+            return None
+        return {'host': 'herdr-core', 'pane_id': terminal['address'], 'terminal_id': f"{terminal['address']}@{terminal['created_ms']}", 'provider': provider, 'session_id': session, 'pid': front['pid'], 'started': started}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+
+
+def agent_target(env=None, notifications=True, ready_only=False, launching=False):
     """Identify only the launching session, never Herdr's focused/newest agent."""
     env = os.environ if env is None else env
-    pane = env.get('HERDR_PANE_ID')
-    if env.get('HERDR_ENV') != '1' or not pane or (notifications and env.get('PLANNOTATOR_REVIEW_NOTIFY') == '0'):
+    if notifications and env.get('PLANNOTATOR_REVIEW_NOTIFY') == '0':
         return None
     provider, session = agents.launching_session(env)
     if provider not in agents.AGENTS or not session:
+        return None
+    if env.get('HC_TERMINAL_ID') and (target := core_target(env, provider, session, launching)):
+        return target
+    pane = env.get('HERDR_PANE_ID')
+    if env.get('HERDR_ENV') != '1' or not pane:
         return None
     herdr = agents.AGENTS[provider]['herdr']
     try:
@@ -182,12 +224,12 @@ def notify(path, record, command, target=None):
     atomic(path / 'notification.json', event)
     # Closing a review sends the agent nothing; the dismissal stays retrievable with --result.
     if command is None and record['status'] == 'completed' and target and saved_decision(path) != 'dismissed' and agent_target() == target:
-        message = f"Feedback is ready for review {record['id']}. Retrieve it with plannotator-mobile --result {record['id']} and read the submitted decision, message, and follow_up instructions before acting."
-        command = ['herdr', 'agent', 'prompt', target['pane_id'], message]
+        message = f"Feedback is ready for review {record['id']}. Retrieve it with plannotator-launcher --result {record['id']} and read the submitted decision, message, and follow_up instructions before acting."
+        command = ['herdr-core', 'send', target['pane_id'], message] if target.get('host') == 'herdr-core' else ['herdr', 'agent', 'prompt', target['pane_id'], message]
     if command:
         command = [arg.replace('{review_id}', record['id']).replace('{result_file}', str(path / 'feedback.json')) for arg in command]
         try:
-            sent = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            sent = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=75)  # herdr-core waits up to 60s for an unsent draft
             event['delivery'] = 'sent' if sent.returncode == 0 else 'failed'
         except (OSError, subprocess.TimeoutExpired):
             event['delivery'] = 'failed'

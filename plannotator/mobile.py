@@ -52,7 +52,7 @@ def main():
     os.umask(0o077)
     args = sys.argv[1:]
     if args == ['--help']:
-        print('Usage: plannotator-mobile [--title "Review name"] [Plannotator review arguments]\n'
+        print('Usage: plannotator-launcher [--title "Review name"] [Plannotator review arguments]\n'
               '--title names the review in the Reviews launcher; defaults to the working directory name.\n'
               'Runs Plannotator 0.28.20-references.52 with a unique route on 127.0.0.1:19433, separate from Herdr localhost links.\n'
               'Links go to stderr; the final Plannotator decision JSON goes to stdout.\n'
@@ -128,7 +128,7 @@ def main():
     if options.detach:
         print(json.dumps(record))
         return 0 if record['status'] in ('running', 'completed') and not record.get('guide_error') else 1
-    print(f"Waiting for feedback. Cancelling this wait leaves the review running. Retrieve: plannotator-mobile --result {sid}", file=sys.stderr, flush=True)
+    print(f"Waiting for feedback. Cancelling this wait leaves the review running. Retrieve: plannotator-launcher --result {sid}", file=sys.stderr, flush=True)
     durable.wait(durable.directory(sid))
     return durable.result(durable.directory(sid))
 
@@ -139,5 +139,5 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         sys.exit(130)
     except Exception as error:
-        print(f'plannotator-mobile: {error}', file=sys.stderr)
+        print(f'plannotator-launcher: {error}', file=sys.stderr)
         sys.exit(1)

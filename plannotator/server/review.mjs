@@ -33,7 +33,7 @@ export function handleReview(req, res, url, sessions) {
     return res.end();
   }
   if (!equal(cookie, session.token)) return reply(res, 401, 'Open the access link from the agent to enter this review');
-  if (session.status === 'suspended') return reply(res, 410, 'This review is saved and offline. Resume it from /reviews/ or ask your agent to run plannotator-mobile --resume ' + id);
+  if (session.status === 'suspended') return reply(res, 410, 'This review is saved and offline. Resume it from /reviews/ or ask your agent to run plannotator-launcher --resume ' + id);
   if (!match[2]) { res.writeHead(308, {location: prefix + url.search}); return res.end(); }
   // Two permanent streams per tab exhaust HTTP/1's six connections on this shared origin.
   // These native clients already fall back to versioned snapshot polling on initial failure.

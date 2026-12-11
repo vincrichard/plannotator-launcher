@@ -40,12 +40,13 @@ From this repository:
 
 ```sh
 mkdir -p ~/.local/bin
-ln -s "$PWD/plannotator/mobile.py" ~/.local/bin/plannotator-mobile
+ln -s "$PWD/plannotator/mobile.py" ~/.local/bin/plannotator-launcher
+ln -s plannotator-launcher ~/.local/bin/plannotator-mobile  # old name, still used by saved resume prompts
 ln -s "$PWD/sites/site.mjs" ~/.local/bin/agent-site
-plannotator-mobile --proxy-status
+plannotator-launcher --proxy-status
 ```
 
-Run `plannotator-mobile --detach --git --no-git-remote-check` from the checkout you want reviewed. Reuse that checkout for subsequent feedback rounds. Guide generation requires an explicit `--generate-guide` request; do not add it by default.
+Run `plannotator-launcher --detach --git --no-git-remote-check` from the checkout you want reviewed. Reuse that checkout for subsequent feedback rounds. Guide generation requires an explicit `--generate-guide` request; do not add it by default.
 
 On your reviewing device:
 
